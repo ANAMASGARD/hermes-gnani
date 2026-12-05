@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-gnani"
-version = "0.1.0"
+version = "0.2.0"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -36,8 +36,9 @@ python_version = "3.14"
 check_untyped_defs = true
 ignore_missing_imports = true
 
-[tool.setuptools]
-packages = ["gnani"]
+[tool.setuptools.packages.find]
+include = ["gnani", "gnani-evon"]
+namespaces = false
 
 [tool.setuptools.package-data]
-gnani = ["plugin.yaml"]
+"*" = ["plugin.yaml"]

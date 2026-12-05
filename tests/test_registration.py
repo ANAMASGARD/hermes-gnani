@@ -57,7 +57,10 @@ def test_manifest_matches_project_and_voice_catalog():
     project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
     manifest = YAML(typ="safe").load((root / "gnani/plugin.yaml").read_text())
     assert manifest["python_dependencies"] == project["dependencies"]
-    assert manifest["version"] == project["version"]
+    evon = YAML(typ="safe").load((root / "gnani-evon/plugin.yaml").read_text())
+    assert manifest["version"] == "0.1.0"
+    assert evon["version"] == project["version"]
+    assert evon["kind"] == "model-provider"
     settings = manifest["config_schema"]
     assert tuple(settings["timbre_v25_voice"]["choices"]) == VOICES["timbre-v2.5"]
     assert tuple(settings["timbre_v30_voice"]["choices"]) == VOICES["timbre-v3.0"]

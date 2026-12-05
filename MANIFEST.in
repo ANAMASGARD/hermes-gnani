@@ -1,5 +1,6 @@
 include docs/assets/gnani-homepage.png
 include docs/research/gnani-hermes.md
 include examples/config.yaml
+include examples/catalog/gnani-evon.yaml.in
 include tests/conftest.py
 include uv.lock

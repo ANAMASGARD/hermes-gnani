@@ -1,0 +1,12 @@
+name: gnani-evon
+version: "0.2.0"
+manifest_version: 2
+api_version: 1
+kind: model-provider
+description: Gnani Evon v3.5 text generation, reasoning and tool calling.
+author: ANAMASGARD
+license: MIT
+homepage: https://github.com/ANAMASGARD/hermes-gnani
+requires_hermes: ">=0.23.2"
+tags: [llm, inference, gnani, reasoning]
+requires_env: [GNANI_API_KEY]
