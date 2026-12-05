@@ -4,14 +4,15 @@
 
 ![Gnani AI homepage featuring the Prisma v3.0 announcement](docs/assets/gnani-homepage.png)
 
-**Transcribe voice notes, dictate live, and hear spoken replies in Hermes Agent.** This independent community plugin registers `gnani` as both a speech-to-text and a text-to-speech provider. It uses Gnani Prisma to turn audio into text and Gnani Timbre to generate spoken audio.
+**Build a voice conversation in Hermes Agent.** Prisma transcribes the user’s speech, Evon can call Hermes tools and write a reply, and Timbre reads the final answer aloud. This community integration provides two independently selectable plugins.
 
-[Install and configure](#install-and-select) · [Speech settings](#speech-settings) · [Privacy and troubleshooting](#privacy-and-troubleshooting)
+| Hermes plugin | Capability | Models | Transport |
+| --- | --- | --- | --- |
+| `gnani` | Speech to text | Prisma v3.0 and v2.5 | REST, realtime WebSocket, Batch |
+| `gnani` | Text to speech | Timbre v2.5 and v3.0 | REST audio, SSE PCM |
+| `gnani-evon` | Text generation and function calling | Evon v3.5 (early access) | Chat Completions, including SSE |
 
-| Capability | Models | Transports |
-| --- | --- | --- |
-| Speech-to-text | Prisma v3.0 and v2.5 | REST, realtime WebSocket, Batch |
-| Text-to-speech | Timbre v2.5 and v3.0 | REST audio, SSE PCM |
+[Install speech](#install-and-select) · [Install and select Evon](#install-and-select-evon) · [Speech settings](#speech-settings) · [Privacy and troubleshooting](#privacy-and-troubleshooting)
 
 ## Install and select
 
@@ -26,7 +27,7 @@ hermes plugins doctor gnani --ci
 
 ### Install from the Hermes catalog
 
-The shorter command becomes available once Hermes publishes the listing. [Track the catalog PR](https://github.com/NousResearch/hermes-agent/pull/157704)
+The speech plugin is listed under `gnani`. [Hermes catalog entry](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/gnani.yaml)
 
 ```sh
 hermes plugins install gnani
@@ -53,6 +54,45 @@ hermes plugins list --enabled
 hermes plugins doctor gnani --ci
 ```
 
+## Install and select Evon
+
+Install the model provider into the active Hermes profile. It uses the OpenAI client that ships with Hermes.
+
+```sh
+hermes plugins install ANAMASGARD/hermes-gnani/gnani-evon --enable
+hermes plugins doctor gnani-evon --ci
+```
+
+Both plugins can use `GNANI_API_KEY` in the active profile’s `.env`. Evon requires LLM early-access scope on that key. For model-only credentials you can also use the interactive `hermes auth add gnani-evon` prompt. Plugin Doctor checks registration. A successful chat confirms inference access for that key.
+
+```sh
+hermes -z "Explain UPI in one sentence in Hindi." --provider gnani-evon -m evon-v3.5
+```
+
+For a persistent selection, run `hermes model` and choose **Gnani AI → evon-v3.5**, or set the fields below in the active profile. In an existing chat, use `/model evon-v3.5 --provider gnani-evon`. On v0.23.2 the shorter `provider:model` syntax can resolve against the previous provider. You can use Evon with any speech provider. Combine these fields with the [speech configuration](examples/config.yaml) for the complete voice pipeline.
+
+```yaml
+model:
+  provider: gnani-evon
+  default: evon-v3.5
+agent:
+  reasoning_effort: none
+```
+
+- **Reasoning and voice.** Thinking defaults to off for short replies. Use `/reasoning low` to enable it or `/reasoning none` to turn it off. Gnani treats minimal, low, medium and high as on. The plugin requests up to 2,048 thinking tokens when enabled. Hermes keeps reasoning separate from the reply and the plugin removes it from outgoing history. Thinking counts toward the output cap. For small requests, turn it off or set a smaller positive `extra_body.reasoning_budget` in the request overrides. A budget of zero means unlimited. Hermes can retry a reasoning-only, length-limited turn with thinking off. [Gnani thinking controls](https://docs.gnani.ai/api/LLM/thinking.md)
+- **Tools and structured replies.** Evon returns function calls to Hermes, which applies its configured tool permissions, executes them, and returns the results. Use automatic selection with multiple functions. Gnani accepts `tool_choice: required` only for exactly one tool. For callers using Hermes request overrides, pass `response_format` with `json_object` or `json_schema`. Gnani also offers a server-executed `web_search` tool with separate quotas. This integration uses the search tools explicitly enabled in Hermes. [Tool calling](https://docs.gnani.ai/api/LLM/tool-calling.md) · [Structured outputs](https://docs.gnani.ai/api/LLM/structured-outputs.md) · [Vendor web search](https://docs.gnani.ai/api/LLM/web-search.md)
+- **Account limits.** The provider declares a 65,536-token context window and a default maximum of 16,384 output tokens. With a confirmed Enterprise entitlement, set `model_overrides.gnani-evon.evon-v3.5.context_window` to `131072` using the nested YAML structure below. For rate throttling, honor `Retry-After`. A spent daily allowance resets at midnight India time. For `context_length_exceeded`, shorten history or reduce the requested output. [Limits](https://docs.gnani.ai/api/LLM/limits.md) · [Error codes](https://docs.gnani.ai/api/LLM/errors.md)
+
+```yaml
+# Only for accounts with the 128K entitlement
+model_overrides:
+  gnani-evon:
+    evon-v3.5:
+      context_window: 131072
+```
+
+When you select Evon, Hermes sends the conversation, offered function schemas and tool results to Gnani’s `https://api.vachana.ai/v1/chat/completions` using Bearer authentication. Evon accepts text. Prisma and Timbre handle audio separately. [OpenAI compatibility](https://docs.gnani.ai/api/LLM/openai-compatibility.md) · [Gnani safety and privacy](https://docs.gnani.ai/api/LLM/safety.md)
+
 ## Speech settings
 
 - **Prisma** defaults to v3.0 and `indic-auto`. A specific locale such as `hi-IN` or `en-IN`, or up to four comma-separated v3.0 locale hints, can guide recognition. Prisma v2.5 requires one supported locale. Both models offer `verbatim` and `transcribe`. Prisma v3.0 also offers `codemix` and `transliterate`. See the [supported languages and REST options](https://docs.gnani.ai/api/STT/speech-to-text.md).
@@ -78,23 +118,31 @@ Use a separate checkout of [Hermes v0.23.2](https://github.com/NousResearch/herm
 
 ```sh
 export HERMES_SRC=/absolute/path/to/hermes-agent
-export PYTHONPATH="$HERMES_SRC:$HERMES_SRC/.venv/lib/python3.14/site-packages"
 uv sync --locked
 uv lock --check
 uv build
-uv run ruff check gnani tests
-uv run ruff format --check gnani tests
-uv run mypy gnani
-uv run python -m pytest -m 'not live' --disable-socket --allow-unix-socket --cov=gnani
+uv run ruff check gnani gnani-evon tests
+uv run ruff format --check gnani gnani-evon tests
+uv run mypy -p gnani -m gnani-evon
+export PYTHONPATH="$PWD:$HERMES_SRC:$PWD/.venv/lib/python3.14/site-packages"
+"$HERMES_SRC/.venv/bin/python" -m pytest -m 'not live' --disable-socket --allow-unix-socket --cov=gnani --cov=gnani-evon
 ```
 
-CI builds the source archive and wheel and validates the plugin directory extracted from the wheel. Use `GNANI_TEST_HERMES=1` with a disposable `HERMES_HOME`, the copied and enabled plugin, and the example config with `tts.output_format: wav` to include the host discovery and dispatch test. The test uses the actual Hermes registries and dispatchers with controlled vendor responses.
+CI builds the source archive and wheel and validates the plugin directory extracted from the wheel. Use `GNANI_TEST_HERMES=1` with a disposable `HERMES_HOME`, both copied and enabled plugins, and the example config with `tts.output_format: wav` to include the host discovery and dispatch test. The test uses the actual Hermes registries and dispatchers with controlled vendor responses.
 
-For billable smoke tests, inject `GNANI_API_KEY` from your secret manager and opt in explicitly. The tests run serially. Both model pairs are exercised through Hermes when the installed-host tests are enabled. The optional `GNANI_LIVE_AUDIO_EN`, `GNANI_LIVE_AUDIO_HI`, `GNANI_LIVE_AUDIO_MIXED`, and `GNANI_LIVE_AUDIO_LONG` variables point to local recordings authorized for upload.
+The Evon tests run the native agent loop with controlled HTTP responses, including parallel streamed calls, multi-step tool execution, profile isolation, cancellation and recovery from reasoning-only truncation. The shared model inventory is tested for the CLI and GUI pickers. Interactive Desktop and Dashboard clicks require a separate manual check.
+
+The opt-in Evon suite was also exercised with a real LLM-enabled key on Hermes v0.23.2. It covers English and Hindi synthesized questions through Prisma, a real Hermes tool call, and Timbre audio, plus streamed JSON schema and non-streamed JSON with thinking. Run it in the disposable test profile with the key supplied privately.
+
+```sh
+GNANI_TEST_HERMES=1 GNANI_RUN_LIVE_TESTS=1 GNANI_RUN_LIVE_EVON=1 "$HERMES_SRC/.venv/bin/python" -m pytest tests/test_evon.py -m live
+```
+
+For billable speech smoke tests, inject `GNANI_API_KEY` from your secret manager and opt in explicitly. The tests run serially. Both model pairs are exercised through Hermes when the installed-host tests are enabled. The optional `GNANI_LIVE_AUDIO_EN`, `GNANI_LIVE_AUDIO_HI`, `GNANI_LIVE_AUDIO_MIXED`, and `GNANI_LIVE_AUDIO_LONG` variables point to local recordings authorized for upload.
 Set `GNANI_LIVE_PRESIGNED=1` separately to test the documented upload route above 10 MB. This route returned HTTP 404 during release testing.
 
 ```sh
-GNANI_RUN_LIVE_TESTS=1 GNANI_LIVE_OUTPUT="$PWD/.live/gnani-api" uv run python -m pytest -m live
+GNANI_RUN_LIVE_TESTS=1 GNANI_LIVE_OUTPUT="$PWD/.live/gnani-api" "$HERMES_SRC/.venv/bin/python" -m pytest -m live
 ```
 
 Reproduce actual microphone playback in Hermes chained voice mode with both providers selected and streaming enabled. Use the [research notes](docs/research/gnani-hermes.md) when changing protocols or adding a new model. Validate any new model against official docs and a real account before advertising it.
